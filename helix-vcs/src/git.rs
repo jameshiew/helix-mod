@@ -1,6 +1,5 @@
 use anyhow::{bail, Context, Result};
 use arc_swap::ArcSwap;
-use gix::filter::plumbing::driver::apply::Delay;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
@@ -8,8 +7,8 @@ use std::sync::Arc;
 use gix::bstr::ByteSlice;
 use gix::diff::Rewrites;
 use gix::dir::entry::Status;
+use gix::filter::plumbing::{driver::apply::Delay, pipeline::convert::to_worktree};
 use gix::objs::tree::EntryKind;
-use gix::sec::trust::DefaultForLevel;
 use gix::status::{
     index_worktree::Item,
     plumbing::index_as_worktree::{Change, EntryStatus},
@@ -53,10 +52,14 @@ pub fn get_diff_base(file: &Path, trust_full: bool) -> Result<Vec<u8>> {
     // trust level instead of letting gix re-derive it from `.git` ownership; see the note there.
     if let Some(work_dir) = repo.workdir() {
         let rela_path = file.strip_prefix(work_dir)?;
-        let rela_path = gix::path::try_into_bstr(rela_path)?;
+        let rela_path = gix::path::into_bstr(rela_path)?;
         let (mut pipeline, _) = repo.filter_pipeline(None)?;
+        let options = to_worktree::Options {
+            can_delay: Delay::Forbid,
+            unknown_encoding: to_worktree::UnknownEncoding::Fail,
+        };
         let mut worktree_outcome =
-            pipeline.convert_to_worktree(&data, rela_path.as_ref(), Delay::Forbid)?;
+            pipeline.convert_to_worktree(&data, rela_path.as_ref(), options)?;
         let mut buf = Vec::with_capacity(data.len());
         worktree_outcome.read_to_end(&mut buf)?;
         Ok(buf)
@@ -100,7 +103,7 @@ fn open_repo(path: &Path, trust_full: bool) -> Result<ThreadSafeRepository> {
     // `.git/config` in a user-owned directory would be opened as `Trust::Full` regardless of our
     // gate. Worse, the GIT_DIR-environment branch of that discovery panics because it never sets a
     // trust level at all. So we split discovery from opening: find the repository path ourselves,
-    // then `open_opts(..).with(trust)`, which forces the trust level and skips gix's ownership
+    // then open with `with_enforced_trust`, which forces the trust level and skips gix's ownership
     // check. Under `Trust::Reduced`, gix then refuses to honor untrusted repository-local config
     // such as `filter.*` smudge/clean drivers.
 
@@ -139,7 +142,7 @@ fn open_repo(path: &Path, trust_full: bool) -> Result<ThreadSafeRepository> {
         // `git_dir` is the discovered `.git` directory (or a linked-worktree git dir), so open it
         // as-is rather than letting gix append `.git` again.
         .open_path_as_is(true)
-        .with(trust);
+        .with_enforced_trust(trust);
 
     Ok(ThreadSafeRepository::open_opts(git_dir, options)?)
 }

@@ -49,6 +49,18 @@ fn empty_git_repo() -> TempDir {
 }
 
 #[test]
+fn open_repo_preserves_workspace_trust() {
+    let temp_git = empty_git_repo();
+    for (trust_full, expected) in [
+        (false, gix::sec::Trust::Reduced),
+        (true, gix::sec::Trust::Full),
+    ] {
+        let repo = git::open_repo(temp_git.path(), trust_full).unwrap();
+        assert_eq!(repo.to_thread_local().git_dir_trust(), expected);
+    }
+}
+
+#[test]
 fn missing_file() {
     let temp_git = empty_git_repo();
     let file = temp_git.path().join("file.txt");
