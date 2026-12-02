@@ -1,7 +1,7 @@
 [tools]
 just = "latest"
 "aqua:nextest-rs/nextest/cargo-nextest" = "latest"
-rust = { version = "nightly-2026-08-27", components = ["rustfmt", "rust-src", "clippy", "rust-analyzer"] }
+rust = { version = "stable", components = ["rustfmt", "rust-src", "clippy", "rust-analyzer"] }
 tombi = "latest"
 
 [env]
